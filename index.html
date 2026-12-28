@@ -956,149 +956,397 @@ footer{
 </footer>
 
 <script>
+
 const WALLET_ADDRESS = '0xa1BcB8cd11dDb6F744C3b8dad5d58f1c0c4e36F0';
-const AED_PER_INR = 0.04; // Indicative display conversion only; confirm final hotel rates.
+
 const ci = document.getElementById('ci');
 const co = document.getElementById('co');
 const msg = document.getElementById('message');
 const roomSelect = document.getElementById('roomtype');
 const paymentSelect = document.getElementById('paymentMethod');
 
+// Room prices in AED per night
 const roomRates = {
-  "Deluxe Room": {inr:32000, discounted:22400},
-  "Sea View Room": {inr:38000, discounted:26600},
-  "Royale Suite": {inr:48000, discounted:33600}
+  "Deluxe Room": 1280,
+  "Sea View Room": 1520,
+  "Royale Suite": 1920
 };
-const moneyAED = value => 'AED ' + Math.round(value).toLocaleString('en-AE');
 
-// Clipboard helper with a fallback for mobile browsers and in-app browsers.
-async function copyTextReliably(text){
-  if(navigator.clipboard && window.isSecureContext){
-    try { await navigator.clipboard.writeText(text); return true; } catch(e) {}
+const moneyAED = value =>
+  'AED ' + Math.round(value).toLocaleString('en-AE');
+
+// Copy text helper
+async function copyTextReliably(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {}
   }
+
   const field = document.createElement('textarea');
   field.value = text;
-  field.setAttribute('readonly','');
   field.style.position = 'fixed';
   field.style.opacity = '0';
-  field.style.pointerEvents = 'none';
   document.body.appendChild(field);
-  field.focus();
   field.select();
-  field.setSelectionRange(0, field.value.length);
+
   let copied = false;
-  try { copied = document.execCommand('copy'); } catch(e) { copied = false; }
-  document.body.removeChild(field);
+
+  try {
+    copied = document.execCommand('copy');
+  } catch (e) {
+    copied = false;
+  }
+
+  field.remove();
   return copied;
 }
 
-const d = new Date();
-const today = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+// Set minimum booking date
+const now = new Date();
+
+const today = new Date(
+  now.getTime() - now.getTimezoneOffset() * 60000
+).toISOString().slice(0, 10);
+
 ci.min = today;
 co.min = today;
-ci.addEventListener('change',function(){
+
+ci.addEventListener('change', function () {
   co.min = ci.value || today;
-  if(co.value && co.value <= ci.value) co.value = '';
+
+  if (co.value && co.value <= ci.value) {
+    co.value = '';
+  }
 });
 
-document.querySelectorAll('[data-room]').forEach(function(button){
-  button.addEventListener('click',function(){
+// Select room from room cards
+document.querySelectorAll('[data-room]').forEach(button => {
+  button.addEventListener('click', function () {
     roomSelect.value = button.dataset.room;
-    document.getElementById('book').scrollIntoView({behavior:'smooth'});
+
+    document.getElementById('book').scrollIntoView({
+      behavior: 'smooth'
+    });
   });
 });
 
-document.getElementById('copyWallet').addEventListener('click',async function(){
-  const status = document.getElementById('walletCopyStatus');
-  const copied = await copyTextReliably(WALLET_ADDRESS);
-  status.textContent = copied ? 'Wallet address copied successfully.' : 'Copy could not be completed in this browser. Please allow clipboard access and try again.';
-});
-document.getElementById('book').addEventListener('submit',function(e){
-  e.preventDefault();
-  if(!ci.value  !co.value  co.value <= ci.value){
+// Main wallet copy button
+document.getElementById('copyWallet').addEventListener(
+  'click',
+  async function () {
+    const status = document.getElementById('walletCopyStatus');
+
+    const copied = await copyTextReliably(WALLET_ADDRESS);
+
+    status.textContent = copied
+      ? 'Wallet address copied successfully.'
+      : 'Copy failed. Please copy the address manually.';
+  }
+);
+
+// Booking form
+document.getElementById('book').addEventListener(
+  'submit',
+  function (e) {
+    e.preventDefault();
+
     msg.style.display = 'block';
-    msg.textContent = 'Please select valid dates. Check-out must be after check-in.';
-    msg.scrollIntoView({behavior:'smooth',block:'nearest'});
-    return;
-  }
-  const selectedRoom = roomSelect.value;
-  const paymentMethod = paymentSelect.value;
-  const whatsappNumber = document.getElementById('whatsappNumber').value.trim();
-  if(!whatsappNumber){
-    document.getElementById('whatsappNumber').focus();
-    return;
-  }
-  const rate = roomRates[selectedRoom];
-  const nights = Math.round((new Date(co.value+'T00:00:00') - new Date(ci.value+'T00:00:00')) / 86400000);
-  const guests = document.getElementById('guests').value;
-  const regularAED = rate ? rate.inr * AED_PER_INR : null;
-  const discountedAED = rate ? rate.discounted * AED_PER_INR : null;
-  const isUsdt = paymentMethod === 'USDT BEP20';
-  const selectedNightRate = rate ? (isUsdt ? discountedAED : regularAED) : null;
-  const totalAED = selectedNightRate === null ? null : selectedNightRate * nights;
-  const advanceAED = totalAED === null ? null : totalAED * 0.60;
-  const balanceAED = totalAED === null ? null : totalAED * 0.40;
-  const priceText = rate ? moneyAED(regularAED) + ' / night' : 'Rate to be confirmed';
-  const discountText = isUsdt ? '30% USDT offer applied to the indicative room rate.' : 'USDT discount not applied to this payment preference.';
-  const amountText = totalAED === null
-    ? 'Select a specific room or ask the hotel to confirm the room category and final amount. The 60% advance will be calculated after confirmation.'
-    : Indicative booking total: ${moneyAED(totalAED)} for ${nights} night(s). 60% pre-booking advance: ${moneyAED(advanceAED)}. Remaining 40% at check-in: ${moneyAED(balanceAED)}.;
-  const paymentText = isUsdt
-    ? 'USDT on BNB Smart Chain (BEP20); 60% advance after hotel confirms availability and final AED amount.'
-    : 'Other payment method; 60% advance after hotel confirms availability and final AED amount.';
-  const previewHtml = <div class="payment-preview"><strong>60% PRE-BOOKING ADVANCE</strong><br>${amountText}<br><strong>${discountText}</strong><br><strong>Remaining 40% is payable at check-in.</strong>${isUsdt ? <hr style="border:0;border-top:1px solid #e6d5b4;margin:14px 0"><strong>🎉 USDT PAYMENT OPTION — EXCLUSIVE 30% OFFER</strong><br><strong>Payment network: BNB Smart Chain (BEP20) only</strong><br><strong>USDT wallet address:</strong><div style="font-family:monospace;word-break:break-all;margin:8px 0">${WALLET_ADDRESS}</div><button class="copy-wallet" type="button" id="copyBookingWallet">COPY USDT WALLET ADDRESS</button><div id="bookingWalletCopyStatus" role="status" style="margin-top:8px"></div><p style="margin-top:12px">Important: This is an enquiry, not a confirmed booking or payment request. Wait for the hotel to confirm room availability, final AED amount and payment instructions before sending the 60% advance. Send only USDT on BNB Smart Chain (BEP20). Do not use another network. The hotel must verify the transaction before confirming the reservation.</p> : ''}</div>;
-  const enquiry = PALM ROYALE DUBAI — BOOKING ENQUIRY
+
+    // Validate dates
+    if (
+      !ci.value ||
+      !co.value ||
+      co.value <= ci.value ||
+      ci.value < today
+    ) {
+      msg.textContent =
+        'Please select valid dates. Check-out must be after check-in.';
+
+      msg.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest'
+      });
+
+      return;
+    }
+
+    const selectedRoom = roomSelect.value;
+    const paymentMethod = paymentSelect.value;
+
+    const whatsappNumber =
+      document.getElementById('whatsappNumber').value.trim();
+
+    if (!whatsappNumber) {
+      document.getElementById('whatsappNumber').focus();
+      return;
+    }
+
+    if (!paymentMethod) {
+      paymentSelect.focus();
+      return;
+    }
+
+    // Calculate nights
+    const checkInDate = new Date(ci.value + 'T00:00:00');
+    const checkOutDate = new Date(co.value + 'T00:00:00');
+
+    const nights = Math.round(
+      (checkOutDate - checkInDate) / 86400000
+    );
+
+    const guests = document.getElementById('guests').value;
+
+    const regularRate = roomRates[selectedRoom] || null;
+
+    const discountedRate = regularRate
+      ? regularRate * 0.70
+      : null;
+
+    const isUsdt = paymentMethod === 'USDT BEP20';
+
+    const selectedRate = regularRate
+      ? (isUsdt ? discountedRate : regularRate)
+      : null;
+
+    const totalAmount = selectedRate !== null
+      ? selectedRate * nights
+      : null;
+
+    // Price information
+    const amountText = totalAmount !== null
+      ? `Estimated total: ${moneyAED(totalAmount)} for ${nights} night(s).`
+      : 'Final room rate and booking amount will be confirmed by the hotel.';
+
+    const discountText = isUsdt
+      ? '30% USDT discount included in this indicative estimate.'
+      : 'Standard indicative room rate. No USDT discount applied.';
+
+    const paymentText = isUsdt
+      ? 'USDT BEP20 - BNB Smart Chain'
+      : 'Other payment method';
+
+    // Booking enquiry
+    const enquiry = `PALM JUMEIRAH DUBAI - BOOKING ENQUIRY
+
 Check-in: ${ci.value}
 Check-out: ${co.value}
-Nights: ${nights}
+Total nights: ${nights}
 Guests: ${guests}
 Room: ${selectedRoom}
-Customer WhatsApp: ${whatsappNumber}
-Displayed standard rate: ${priceText}
-Payment preference: ${paymentText}
-${amountText}
-Remaining 40%: payable at check-in.
-${isUsdt ? 'USDT network: BNB Smart Chain (BEP20) only. Wallet: ' + WALLET_ADDRESS : ''}
-Please confirm availability, final room allocation, taxes, 60% advance amount and booking terms.;
-  msg.style.display = 'block';
-  msg.innerHTML = `<div id="bookingStatus">ENQUIRY DETAILS READY</div><strong>Your booking enquiry is ready.</strong><p><strong>Availability status: Accepting booking enquiries.</strong> Final room allocation is confirmed by the hotel.</p><div id="bookingSummary"></div>${previewHtml}<div class="message-actions"><button class="btn"
-type="button" id="sendBookingEnquiry">COPY BOOKING ENQUIRY</button></div><p>Your WhatsApp number is included in the enquiry for booking communication. This website copies the enquiry; it does not automatically send WhatsApp messages or verify payments. After payment is verified, the hotel can send room-allotment details to the supplied WhatsApp number.</p>`;
-  document.getElementById('bookingSummary').textContent = enquiry;
-  const copyBookingWallet = document.getElementById('copyBookingWallet');
-  if(copyBookingWallet){
-    copyBookingWallet.addEventListener('click',async function(){
-      const walletStatus = document.getElementById('bookingWalletCopyStatus');
-      const copied = await copyTextReliably(WALLET_ADDRESS);
-      walletStatus.textContent = copied ? 'USDT wallet address copied successfully.' : 'Clipboard access was blocked. Please try again in your browser.';
-    });
-  }
-  document.getElementById('sendBookingEnquiry').addEventListener('click',async function(){
-    const status = document.getElementById('bookingStatus');
-    const copied = await copyTextReliably(enquiry);
-    status.textContent = copied ? 'BOOKING ENQUIRY COPIED — READY TO SHARE' : 'Clipboard access was blocked. Please try again in your browser.';
-  });
-  msg.scrollIntoView({behavior:'smooth',block:'nearest'});
-});
 
-/* MANUAL HERO SLIDER — NO AUTOMATIC MOVEMENT */
-const slides = Array.from(document.querySelectorAll('.hero-slide'));
-const dots = Array.from(document.querySelectorAll('.slider-dot'));
+WhatsApp: ${whatsappNumber}
+
+Payment preference: ${paymentText}
+
+${amountText}
+${discountText}
+
+Please confirm room availability, final rates, taxes and booking terms before payment.
+
+This is a booking enquiry, not a confirmed reservation.`;
+
+    // Payment preview
+    const previewHtml = `
+      <div class="payment-preview">
+
+        <strong>BOOKING PRICE SUMMARY</strong>
+
+        <p>
+          Standard price:
+          ${regularRate !== null
+            ? moneyAED(regularRate * nights)
+            : 'To be confirmed'}
+        </p>
+
+        <p>
+          ${discountText}
+        </p>
+
+        <strong>${amountText}</strong>
+
+        ${isUsdt ? `
+          <hr style="border:0;border-top:1px solid #e6d5b4;margin:14px 0">
+
+          <strong>USDT PAYMENT OPTION</strong>
+
+          <p>
+            Network: BNB Smart Chain (BEP20)
+          </p>
+
+          <p>
+            Payment amount shown above is indicative.
+            Wait for written hotel confirmation before making
+            any transfer.
+          </p>
+
+          <strong>Wallet address:</strong>
+
+          <div style="font-family:monospace;word-break:break-all;margin:10px 0">
+            ${WALLET_ADDRESS}
+          </div>
+
+          <button class="copy-wallet"
+            type="button"
+            id="copyBookingWallet">
+            COPY USDT WALLET ADDRESS
+          </button>
+
+          <div id="bookingWalletCopyStatus"
+            role="status"
+            style="margin-top:8px">
+          </div>
+
+          <p>
+            Only use USDT on BNB Smart Chain (BEP20).
+            Verify the receiving address and final amount
+            independently with the hotel before transferring.
+            The hotel must verify the transaction before
+            confirming your reservation.
+          </p>
+        ` : `
+          <p>
+            The hotel will provide the available payment
+            instructions after confirming your enquiry.
+          </p>
+        `}
+
+      </div>
+    `;
+
+    // Show booking summary
+    msg.innerHTML = `
+      <div id="bookingStatus">
+        BOOKING ENQUIRY READY
+      </div>
+
+      <h3>Your Booking Details</h3>
+
+      <p>
+        Your booking enquiry has been prepared.
+        Availability and final pricing require hotel confirmation.
+      </p>
+
+      <div id="bookingSummary"></div>
+
+      ${previewHtml}
+
+      <div class="message-actions">
+        <button class="btn"
+          type="button"
+          id="sendBookingEnquiry">
+          COPY BOOKING ENQUIRY
+        </button>
+      </div>
+
+      ${isUsdt ? `
+        <p>
+          Please review the USDT payment instructions below.
+          Do not transfer funds until the hotel has confirmed
+          your reservation and payment details in writing.
+        </p>
+      ` : ''}
+    `;
+
+    document.getElementById('bookingSummary').textContent = enquiry;
+
+    // Copy wallet from booking summary
+    const copyBookingWallet =
+      document.getElementById('copyBookingWallet');
+
+    if (copyBookingWallet) {
+      copyBookingWallet.addEventListener('click', async function () {
+        const copied = await copyTextReliably(WALLET_ADDRESS);
+
+        document.getElementById(
+          'bookingWalletCopyStatus'
+        ).textContent = copied
+          ? 'Wallet address copied successfully.'
+          : 'Copy failed. Please try again.';
+      });
+    }
+
+    // Copy booking enquiry
+    document.getElementById('sendBookingEnquiry')
+      .addEventListener('click', async function () {
+        const copied = await copyTextReliably(enquiry);
+
+        document.getElementById('bookingStatus').textContent =
+          copied
+            ? 'BOOKING ENQUIRY COPIED SUCCESSFULLY'
+            : 'COPY FAILED - PLEASE TRY AGAIN';
+      });
+
+    // Scroll to the appropriate section
+    if (isUsdt) {
+      document.getElementById('usdt-payment').scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    } else {
+      msg.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest'
+      });
+    }
+  }
+);
+
+/* MANUAL HERO SLIDER */
+
+const slides = Array.from(
+  document.querySelectorAll('.hero-slide')
+);
+
+const dots = Array.from(
+  document.querySelectorAll('.slider-dot')
+);
+
 const hero = document.querySelector('.hero');
+
 let currentSlide = 0;
 let touchStartX = 0;
-function showSlide(index){
+
+function showSlide(index) {
   currentSlide = (index + slides.length) % slides.length;
-  slides.forEach(function(slide,i){slide.classList.toggle('active',i === currentSlide);});
-  dots.forEach(function(dot,i){dot.classList.toggle('active',i === currentSlide);});
+
+  slides.forEach((slide, i) => {
+    slide.classList.toggle('active', i === currentSlide);
+  });
+
+  dots.forEach((dot, i) => {
+    dot.classList.toggle('active', i === currentSlide);
+  });
 }
-document.getElementById('prevSlide').addEventListener('click',function(){showSlide(currentSlide-1);});
-document.getElementById('nextSlide').addEventListener('click',function(){showSlide(currentSlide+1);});
-dots.forEach(function(dot,index){dot.addEventListener('click',function(){showSlide(index);});});
-hero.addEventListener('touchstart',function(e){touchStartX=e.changedTouches[0].screenX;},{passive:true});
-hero.addEventListener('touchend',function(e){
-  const diff=e.changedTouches[0].screenX-touchStartX;
-  if(Math.abs(diff)>45) showSlide(currentSlide+(diff<0?1:-1));
-},{passive:true});
+
+document.getElementById('prevSlide').addEventListener(
+  'click',
+  () => showSlide(currentSlide - 1)
+);
+
+document.getElementById('nextSlide').addEventListener(
+  'click',
+  () => showSlide(currentSlide + 1)
+);
+
+dots.forEach((dot, index) => {
+  dot.addEventListener('click', () => showSlide(index));
+});
+
+// Mobile swipe
+hero.addEventListener('touchstart', function (e) {
+  touchStartX = e.changedTouches[0].screenX;
+}, { passive: true });
+
+hero.addEventListener('touchend', function (e) {
+  const diff = e.changedTouches[0].screenX - touchStartX;
+
+  if (Math.abs(diff) > 45) {
+    showSlide(currentSlide + (diff < 0 ? 1 : -1));
+  }
+}, { passive: true });
+
 </script>
 
 </body>
